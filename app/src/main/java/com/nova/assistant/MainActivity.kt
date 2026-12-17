@@ -1,16 +1,12 @@
 package com.nova.assistant
 
-import android.Manifest
 import android.content.Intent
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
-import android.net.Uri
 import android.os.Bundle
-import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
@@ -25,7 +21,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -54,7 +49,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var facePanel: LinearLayout
     internal lateinit var faceView: ClaudeStageView
     internal lateinit var faceCaption: TextView
-    private lateinit var claudeMicBtn: TextView
+    internal lateinit var claudeMicBtn: TextView
 
     private lateinit var hubGrid: LinearLayout
     private val hubCards = mutableListOf<LinearLayout>()
@@ -67,13 +62,13 @@ class MainActivity : AppCompatActivity() {
     private val bubbles = mutableListOf<Pair<TextView, Boolean>>()
     internal val history = JSONArray()
     internal var busy = false
-    private var convoMode = false
+    internal var convoMode = false
     internal var tts: TextToSpeech? = null
     internal var ttsReady = false
-    private var speechRec: SpeechRecognizer? = null
-    private var previewPlayer: MediaPlayer? = null
+    internal var speechRec: SpeechRecognizer? = null
+    internal var previewPlayer: MediaPlayer? = null
 
-    private val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+    internal val micPermLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startInAppListening() else addBubble("Mic use karne ke liye Audio permission allow karein.", false)
     }
 
@@ -132,7 +127,6 @@ class MainActivity : AppCompatActivity() {
         header.addView(iconBtn("⚙️") { showSettings() })
         rootLayout.addView(header)
 
-        // 3 Top Tabs (Voice | Chat | Google Hub)
         val tabRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), dp(4), dp(10), dp(6)) }
         listOf("🎙 Voice", "💬 Chat", "✨ Hub").forEachIndexed { idx, title ->
             val tb = TextView(this).apply {
@@ -144,7 +138,6 @@ class MainActivity : AppCompatActivity() {
         }
         rootLayout.addView(tabRow)
 
-        // Tab 0: Claude Voice + Real Girl Photo Stage
         facePanel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(dp(16), dp(8), dp(16), dp(8)) }
         faceView = ClaudeStageView(this).apply {
             avatarBitmap = loadAvatarBitmap(prefs.getString("avatarUri", "") ?: "")
@@ -169,7 +162,6 @@ class MainActivity : AppCompatActivity() {
         facePanel.addView(claudeMicBtn)
         rootLayout.addView(facePanel, LinearLayout.LayoutParams(MATCH, 0, 1f))
 
-        // Tab 2: Google AI / Play Style Rich Cards Hub
         hubGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(2), dp(10), dp(6)) }
         val cardItems = listOf(
             listOf("🔋 Battery Check" to "battery kitni hai", "🔦 Flashlight ON" to "torch on karo"),
@@ -247,9 +239,7 @@ class MainActivity : AppCompatActivity() {
         window.statusBarColor = t.bgTop; window.navigationBarColor = t.bgBot
         rootLayout.background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(t.bgTop, t.bgBot))
         orb.color = t.primary; faceView.primaryColor = t.primary; faceView.secondaryColor = t.secondary
-        nameView.text = assistantName(); nameView.setTextColor(Color.WHITE)
-        status.setTextColor(t.primary)
-
+        nameView.text = assistantName(); nameView.setTextColor(Color.WHITE); status.setTextColor(t.primary)
         tabBtns.forEachIndexed { idx, tb ->
             val active = idx == mode
             tb.setTextColor(if (active) Color.WHITE else Color.parseColor("#B0BEC5"))
@@ -260,16 +250,10 @@ class MainActivity : AppCompatActivity() {
             }
         }
         hubCards.forEach { card ->
-            card.background = GradientDrawable().apply {
-                cornerRadius = dp(16).toFloat(); setColor(t.cardBg); setStroke(dp(1), tintAlpha(t.primary, 130))
-            }
+            card.background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(t.cardBg); setStroke(dp(1), tintAlpha(t.primary, 130)) }
         }
-        claudeMicBtn.background = GradientDrawable().apply {
-            cornerRadius = dp(32).toFloat(); setColor(tintAlpha(t.secondary, 110)); setStroke(dp(2), t.primary)
-        }
-        input.background = GradientDrawable().apply {
-            cornerRadius = dp(24).toFloat(); setColor(t.cardBg); setStroke(dp(1), tintAlpha(t.primary, 160))
-        }
+        claudeMicBtn.background = GradientDrawable().apply { cornerRadius = dp(32).toFloat(); setColor(tintAlpha(t.secondary, 110)); setStroke(dp(2), t.primary) }
+        input.background = GradientDrawable().apply { cornerRadius = dp(24).toFloat(); setColor(t.cardBg); setStroke(dp(1), tintAlpha(t.primary, 160)) }
         sendBtn.setTextColor(t.primary)
         for ((tv, mine) in bubbles) styleBubble(tv, mine, t)
     }
@@ -300,69 +284,4 @@ class MainActivity : AppCompatActivity() {
     }
 
     internal fun onSystemAlert(msg: String) { addBubble(msg, false); speak(msg) }
-
-    private fun toggleVoiceMic() {
-        if (faceView.listening) {
-            convoMode = false; speechRec?.stopListening(); faceView.listening = false
-            claudeMicBtn.text = "🎙  Tap & Talk (Claude Mode)"; status.text = "voice ruki"
-        } else {
-            convoMode = true; tts?.stop(); startInAppListening()
-        }
-    }
-
-    private fun startInAppListening() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            micPermLauncher.launch(Manifest.permission.RECORD_AUDIO); return
-        }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            addBubble("Is phone par offline/Google speech engine missing hai.", false); return
-        }
-        speechRec?.destroy()
-        speechRec = SpeechRecognizer.createSpeechRecognizer(this).apply {
-            setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) {
-                    faceView.listening = true; status.text = "sun rahi hoon..."; claudeMicBtn.text = "🔴 Sun rahi hoon... (Tap to Stop)"
-                }
-                override fun onBeginningOfSpeech() {}
-                override fun onRmsChanged(rmsdB: Float) { faceView.voiceLevel = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f) }
-                override fun onBufferReceived(buffer: ByteArray?) {}
-                override fun onEndOfSpeech() { faceView.listening = false; faceView.voiceLevel = 0f; claudeMicBtn.text = "🎙  Tap & Talk (Claude Mode)" }
-                override fun onError(error: Int) {
-                    faceView.listening = false; faceView.voiceLevel = 0f; claudeMicBtn.text = "🎙  Tap & Talk (Claude Mode)"
-                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) status.text = "dubara mic dabayein"
-                }
-                override fun onPartialResults(partial: Bundle?) {
-                    val p = partial?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    if (!p.isNullOrBlank()) faceCaption.text = p
-                }
-                override fun onResults(results: Bundle?) {
-                    val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                    faceView.listening = false; faceView.voiceLevel = 0f
-                    if (!spoken.isNullOrBlank()) sendText(spoken)
-                }
-                override fun onEvent(eventType: Int, params: Bundle?) {}
-            })
-        }
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, voiceLang())
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-        }
-        speechRec?.startListening(intent)
-    }
-
-    internal fun applyVoice() {
-        val t = tts ?: return
-        if (!ttsReady) return
-        t.setLanguage(Locale.forLanguageTag(voiceLang())); t.setPitch(pitch()); t.setSpeechRate(speed())
-        val vn = prefs.getString("voiceName", "") ?: ""
-        if (vn.isNotEmpty()) try { t.voices.firstOrNull { it.name == vn }?.let { t.voice = it } } catch (_: Exception) {}
-    }
-
-    internal fun previewUploadedVoice() {
-        val u = prefs.getString("uploadedVoiceUri", "") ?: ""
-        if (u.isEmpty()) return
-        try {
-            previewPlayer?.release()
-            previewPlayer = MediaPlayer().apply {
-                setD
+}
