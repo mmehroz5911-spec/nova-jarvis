@@ -62,26 +62,34 @@ internal fun MainActivity.showControls() {
     })
 
     box.addView(Button(act).apply {
-        text = "🔐 Mic / Call / SMS / Camera Permissions Dein"
+        text = "🔐 Call / SMS / Contacts / Mic / Camera Permissions Dein"
         setOnClickListener {
             permLauncher.launch(arrayOf(
                 Manifest.permission.RECORD_AUDIO,
                 Manifest.permission.CALL_PHONE,
+                Manifest.permission.READ_PHONE_STATE,
+                Manifest.permission.READ_CALL_LOG,
                 Manifest.permission.SEND_SMS,
+                Manifest.permission.RECEIVE_SMS,
+                Manifest.permission.READ_SMS,
+                Manifest.permission.READ_CONTACTS,
                 Manifest.permission.CAMERA
             ))
         }
     })
 
     val controls = listOf(
+        "alert_battery" to "🔋 Battery Low Alert (Sir battery low hai bataye)",
+        "alert_calls" to "📲 Incoming Call Voice Alert (Iski call aayi hai)",
+        "alert_sms" to "📩 Incoming SMS Voice Alert (SMS padh kar bataye)",
         "ctrl_calls" to "📞 Phone Calls (Call milana)",
-        "ctrl_sms" to "💬 SMS aur WhatsApp",
+        "ctrl_sms" to "💬 SMS aur WhatsApp bhejna",
         "ctrl_apps" to "🚀 Koi bhi App Kholna",
         "ctrl_torch" to "🔦 Flashlight ON / OFF",
         "ctrl_volume" to "🔊 Volume aur Sound Control",
         "ctrl_alarm" to "⏰ Alarms aur Timers",
         "ctrl_settings" to "⚙️ Wi-Fi, Bluetooth & Settings",
-        "ctrl_screen" to "📲 Screen Control (Back/Home/Screenshot/Lock)"
+        "ctrl_screen" to "📱 Screen Control (Back/Home/Screenshot/Lock)"
     )
 
     val switches = mutableMapOf<String, Switch>()
@@ -89,20 +97,20 @@ internal fun MainActivity.showControls() {
         val sw = Switch(act).apply {
             text = title
             isChecked = ctrlOn(key)
-            setPadding(0, dp(8), 0, dp(8))
+            setPadding(0, dp(7), 0, dp(7))
         }
         switches[key] = sw
         box.addView(sw)
     }
 
     AlertDialog.Builder(act)
-        .setTitle("📱 All Mobile Control (Alag Toggles)")
+        .setTitle("📱 All Mobile Control & Live Alerts")
         .setView(ScrollView(act).apply { addView(box) })
         .setPositiveButton("Save") { _, _ ->
             val ed = prefs.edit()
             switches.forEach { (k, s) -> ed.putBoolean(k, s.isChecked) }
             ed.apply()
-            addBubble("📱 Mobile Control settings save ho gayi!", false)
+            addBubble("📱 Controls aur Alerts save ho gaye!", false)
         }
         .setNegativeButton("Band", null)
         .show()
@@ -132,7 +140,7 @@ internal fun MainActivity.showMemory() {
     box.addView(Button(act).apply {
         text = "📝 Nayi Memory Likh Kar Save Karein"
         setOnClickListener {
-            val et = EditText(act).apply { hint = "Jaise: Mera naam Ali hai" }
+            val et = EditText(act).apply { hint = "Jaise: Mujhe chai pasand hai" }
             AlertDialog.Builder(act)
                 .setTitle("Memory Add Karein")
                 .setView(et)
@@ -248,13 +256,21 @@ internal fun MainActivity.showSettings() {
     }
     box.addView(speakSw)
 
+    box.addView(dlgLabel("Display Style (App ka Look):"))
+    val dispRg = dlgRadioGroup(displayModeNames, displayMode())
+    box.addView(dispRg)
+
     box.addView(dlgLabel("Assistant ka Naam:"))
     val nameEt = EditText(act).apply { setText(assistantName()) }
     box.addView(nameEt)
 
-    box.addView(dlgLabel("Aapka Naam:"))
+    box.addView(dlgLabel("Aapka Naam (Owner / Creator):"))
     val userEt = EditText(act).apply { setText(userName()) }
     box.addView(userEt)
+
+    box.addView(dlgLabel("Aap Kaun Hain (Sir ya Ma'am):"))
+    val uGenRg = dlgRadioGroup(arrayOf("Sir / Ladka", "Ma'am / Ladki"), if (userIsMale()) 0 else 1)
+    box.addView(uGenRg)
 
     box.addView(dlgLabel("AI Gender (Ladki ya Ladka):"))
     val genderRg = dlgRadioGroup(genderNames, prefs.getInt("gender", 0))
@@ -324,9 +340,28 @@ internal fun MainActivity.showSettings() {
     })
 
     box.addView(Button(act).apply {
+        text = "🎵 Insan ki Awaaz Upload Karein (MP3/WAV)"
+        setOnClickListener { audioLauncher.launch(arrayOf("audio/*")) }
+    })
+
+    val savedAudio = prefs.getString("uploadedVoiceUri", "") ?: ""
+    if (savedAudio.isNotEmpty()) {
+        box.addView(Button(act).apply {
+            text = "▶ Upload ki Hui Awaaz Sunein"
+            setOnClickListener { previewUploadedVoice() }
+        })
+    }
+
+    box.addView(Button(act).apply {
         text = "💾 Custom Voice Profile Save / Load"
         setOnClickListener { showVoiceProfiles(chosenPitch, chosenSpeed) }
     })
+
+    box.addView(dlgLabel("ElevenLabs Voice Clone (Optional — Bilkul Real Clone ke liye):"))
+    val elKeyEt = EditText(act).apply { hint = "ElevenLabs API Key (Optional)"; setText(prefs.getString("elKey", "") ?: "") }
+    val elIdEt = EditText(act).apply { hint = "ElevenLabs Voice ID (Optional)"; setText(prefs.getString("elVoiceId", "") ?: "") }
+    box.addView(elKeyEt)
+    box.addView(elIdEt)
 
     box.addView(dlgLabel("Gemini API Key (Optional — Offline ke liye zaroori nahi):"))
     val keyEt = EditText(act).apply { hint = "AIza..."; setText(prefs.getString("apiKey", "") ?: "") }
@@ -343,20 +378,24 @@ internal fun MainActivity.showSettings() {
             prefs.edit()
                 .putBoolean("offlineOnly", offlineSw.isChecked)
                 .putBoolean("speak", speakSw.isChecked)
+                .putInt("displayMode", dlgSelectedIdx(dispRg))
                 .putString("name", nameEt.text.toString().trim().ifEmpty { "NOVA" })
-                .putString("userName", userEt.text.toString().trim().ifEmpty { "Dost" })
+                .putString("userName", userEt.text.toString().trim().ifEmpty { "Mehroz" })
+                .putInt("userGender", dlgSelectedIdx(uGenRg))
                 .putInt("gender", dlgSelectedIdx(genderRg))
                 .putInt("relation", dlgSelectedIdx(relRg))
                 .putInt("emotion", dlgSelectedIdx(emoRg))
                 .putString("voiceLang", langs[dlgSelectedIdx(langRg)])
                 .putFloat("pitchVal", chosenPitch)
                 .putFloat("speedVal", chosenSpeed)
+                .putString("elKey", elKeyEt.text.toString().trim())
+                .putString("elVoiceId", elIdEt.text.toString().trim())
                 .putString("apiKey", keyEt.text.toString().trim())
                 .putString("model", modelEt.text.toString().trim().ifEmpty { MainActivity.DEFAULT_MODEL })
                 .apply()
+            applyDisplayMode()
             applyTheme()
             applyVoice()
-            status.text = if (offlineSw.isChecked) "offline mode ready" else "settings saved ✨"
         }
         .setNegativeButton("Cancel", null)
         .show()
