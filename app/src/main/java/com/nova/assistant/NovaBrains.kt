@@ -1,101 +1,29 @@
 package com.nova.assistant
 
 import android.Manifest
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.graphics.Canvas
-import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.os.BatteryManager
 import android.os.Build
 import android.provider.AlarmClock
 import android.provider.Settings
-import android.view.View
-import android.view.animation.LinearInterpolator
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlin.math.sin
-
-data class ThemePalette(val name: String, val bg: Int, val primary: Int, val secondary: Int)
-
-object NovaThemes {
-    val list = listOf(
-        ThemePalette("Cyber NOVA (Cyan & Pink)", Color.parseColor("#0A0A1A"), Color.parseColor("#00F5FF"), Color.parseColor("#FF2EC4")),
-        ThemePalette("Iron JARVIS (Gold & Red)", Color.parseColor("#120905"), Color.parseColor("#FFB300"), Color.parseColor("#FF3D00")),
-        ThemePalette("Royal Neon (Purple & Mint)", Color.parseColor("#0E061A"), Color.parseColor("#B967FF"), Color.parseColor("#05FFA1")),
-        ThemePalette("Matrix Hacker (Green & Cyan)", Color.parseColor("#041208"), Color.parseColor("#00FF66"), Color.parseColor("#00E5FF")),
-        ThemePalette("Pink Glow (Hot Pink & Ice)", Color.parseColor("#1A0714"), Color.parseColor("#FF4DD2"), Color.parseColor("#7DF9FF")),
-        ThemePalette("Electric Ice (Blue & Violet)", Color.parseColor("#050E1C"), Color.parseColor("#38BDF8"), Color.parseColor("#A855F7"))
-    )
-}
-
-class OrbView(context: Context) : View(context) {
-    var color: Int = Color.parseColor("#00F5FF")
-        set(value) {
-            field = value
-            invalidate()
-        }
-    var busy: Boolean = false
-    private var phase = 0f
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 2400
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener {
-            phase = it.animatedValue as Float
-            invalidate()
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (!anim.isStarted) anim.start()
-    }
-
-    override fun onDetachedFromWindow() {
-        anim.cancel()
-        super.onDetachedFromWindow()
-    }
-
-    private fun withAlpha(c: Int, a: Int): Int = (c and 0x00FFFFFF) or (a shl 24)
-
-    override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val base = minOf(width, height) / 2f
-        val speed = if (busy) 2.5f else 1f
-        val pulse = 1f + 0.06f * speed * sin(phase * 2f * Math.PI.toFloat())
-        paint.shader = RadialGradient(
-            cx, cy, base * pulse,
-            intArrayOf(withAlpha(color, 230), withAlpha(color, 90), Color.TRANSPARENT),
-            floatArrayOf(0.2f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, base * pulse, paint)
-        paint.shader = RadialGradient(
-            cx - base * 0.1f, cy - base * 0.1f, base * 0.4f,
-            intArrayOf(Color.WHITE, color),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, base * 0.38f, paint)
-    }
-}
 
 internal fun MainActivity.ctrlOn(key: String): Boolean = prefs.getBoolean(key, true)
 
@@ -157,8 +85,7 @@ internal fun MainActivity.runOfflineBrain(msg: String): Pair<String, String?> {
 
     if (m.contains("torch") || m.contains("flash") || m.contains("light") || m.contains("batti")) {
         val off = m.contains("off") || m.contains("band") || m.contains("bujha")
-        val r = executeCommand(if (off) "TORCH_OFF" else "TORCH_ON") ?: "Done!"
-        return r to r
+        return (executeCommand(if (off) "TORCH_OFF" else "TORCH_ON") ?: "Done!").let { it to it }
     }
     if (m.contains("screenshot")) return (executeCommand("SCREENSHOT") ?: "Done!").let { it to it }
     if (m.contains("lock screen") || m.contains("screen lock") || m.contains("phone lock")) return (executeCommand("LOCK") ?: "Done!").let { it to it }
@@ -206,14 +133,14 @@ internal fun MainActivity.runOfflineBrain(msg: String): Pair<String, String?> {
     }
     if (m.contains("time") || m.contains("waqt") || m.contains("baje")) {
         val t = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
-        return "Abhi $t ho rahe hain ${userName()}." to null
+        return "${honorific()} ${userName()}, abhi $t ho rahe hain." to null
     }
     if (m.contains("date") || m.contains("tareekh") || m.contains("din")) {
         val d = SimpleDateFormat("EEEE, dd MMM yyyy", Locale.getDefault()).format(Date())
-        return "Aaj $d hai." to null
+        return "${honorific()}, aaj $d hai." to null
     }
     if (m.contains("battery") || m.contains("charge")) {
-        return "Phone ki battery abhi ${getBatteryPct()}% hai." to null
+        return "${honorific()} ${userName()}, phone ki battery abhi ${getBatteryPct()}% hai." to null
     }
     val mathMatch = Regex("(\\d+(?:\\.\\d+)?)\\s*([+\\-*/x])\\s*(\\d+(?:\\.\\d+)?)").find(m)
     if (mathMatch != null) {
@@ -226,27 +153,26 @@ internal fun MainActivity.runOfflineBrain(msg: String): Pair<String, String?> {
             else -> Double.NaN
         }
         val cleanAns = if (ans % 1.0 == 0.0) ans.toLong().toString() else String.format(Locale.US, "%.2f", ans)
-        return "Jawab hai: $cleanAns" to null
+        return "${honorific()}, jawab hai: $cleanAns" to null
     }
 
     val fem = isFemale()
+    val h = honorific()
     val reply = when {
+        m.contains("banaya") || m.contains("creator") || m.contains("malik") || m.contains("owner") || m.contains("who made") ->
+            if (fem) "Mujhe Sir Mehroz ne banaya hai! Main unhi ki banayi hui personal AI assistant hoon." else "Mujhe Sir Mehroz ne banaya hai! Main unhi ka banaya hua AI assistant hoon."
         m.contains("salam") || m.contains("hello") || m.contains("hi") || m.contains("assalam") ->
-            if (fem) "Wa-Alaikum-Assalam ${userName()}! Kaise ho? Main yahin hoon tumhare liye." else "Wa-Alaikum-Assalam ${userName()}! Kya haal hain mere bhai?"
+            if (fem) "Wa-Alaikum-Assalam $h ${userName()}! Main yahin hoon aapke liye." else "Wa-Alaikum-Assalam $h ${userName()}! Kya haal hain?"
         m.contains("kaise ho") || m.contains("kya haal") || m.contains("kaisi ho") || m.contains("theek") ->
-            if (fem) "Main bilkul theek hoon ${userName()}! Tum sunao, aaj dil kaisa hai?" else "Main ekdam fit hoon yaar! Tu suna, sab set hai?"
-        m.contains("udaas") || m.contains("akela") || m.contains("yaad") || m.contains("tension") || m.contains("ro ") ->
-            if (fem) "Arre ${userName()}, udaas mat ho... main hoon na tumhare saath. Dil halka kar lo, har mushkil waqt guzar jata hai." else "Tension na le ${userName()}, tera dost tere saath khada hai. Himmat rakh!"
-        m.contains("gussa") || m.contains("naraz") ->
-            if (fem) "Thoda gehra saans lo ${userName()}. Gusse mein koi faisla mat karna, pehle shaant ho jao." else "Bhai thanda ho ja, gusse se kaam kharab hota hai."
-        m.contains("khush") || m.contains("maza") || m.contains("mubarak") ->
-            if (fem) "Waah! Tumhe khush dekh kar mujhe bhi boht acha lag raha hai!" else "Zabardast yaar! Party to banti hai phir!"
+            if (fem) "Main bilkul theek hoon $h ${userName()}! Aap sunayein, kaise hain?" else "Main ekdam fit hoon $h ${userName()}! Aap sunayein?"
+        m.contains("udaas") || m.contains("akela") || m.contains("yaad") || m.contains("tension") ->
+            if (fem) "$h ${userName()}, udaas mat hon... main hoon na aapke saath. Dil halka kar lein, sab theek ho jayega." else "Tension na lein $h ${userName()}, main saath khada hoon!"
         m.contains("mashwara") || m.contains("galat") || m.contains("sahi") || m.contains("advice") ->
-            if (fem) "Sahi aur galat ka farq dil aur aql dono se dekho ${userName()}. Jo kaam kisi ka dil dukhaye us se door raho." else "Seedhi baat yeh hai ${userName()}: hamesha sach aur sahi raste par chalo."
+            "$h ${userName()}, sahi aur galat ka farq dil aur aql dono se dekhein. Hamesha sach aur sahi rasta chunein."
         m.contains("naam") || m.contains("kon ho") || m.contains("kaun ho") ->
-            "Main ${assistantName()} hoon! Aap 🧠 mein ja kar mujhe nayi baatein bhi sikha sakte hain."
+            "Main ${assistantName()} hoon — Sir Mehroz ki personal AI assistant!"
         else ->
-            if (fem) "Abhi Offline Mode hai ${userName()}. Mobile controls (torch, apps, call, alarm, settings), time/battery ya apni sikhayi baatein pooch sakte ho!" else "Abhi Offline Mode hai ${userName()}. Mobile controls, time/battery ya 🧠 mein sikhayi baatein pooch sakte ho!"
+            "Abhi Offline Mode chal raha hai $h ${userName()}. Aap mobile commands (torch, apps, call, alarm, settings), time/battery ya 🧠 mein sikhayi baatein pooch sakte hain!"
     }
     return reply to reply
 }
@@ -270,10 +196,9 @@ internal fun MainActivity.executeCommand(raw: String): String? {
         "SMS" -> {
             if (!ctrlOn("ctrl_sms")) return "🚫 SMS control band hai."
             val p = arg.split("|", limit = 2)
-            val i = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${p.getOrNull(0)?.trim() ?: ""}")).apply {
+            startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:${p.getOrNull(0)?.trim() ?: ""}")).apply {
                 putExtra("sms_body", p.getOrNull(1)?.trim() ?: "")
-            }
-            startActivity(i)
+            })
             "📩 SMS screen khol di."
         }
         "WHATSAPP" -> {
@@ -285,7 +210,7 @@ internal fun MainActivity.executeCommand(raw: String): String? {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
             "💬 WhatsApp khol diya."
         }
-        "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MAX", "VOLUME_MUTE", "VOLUME_NORMAL" -> if (!ctrlOn("ctrl_volume")) "🚫 Volume control band hai." else adjustVolume(cmd)
+        "VOLUME_UP", "VOLUME_DOWN", "VOLUME_MAX", "VOLUME_MUTE" -> if (!ctrlOn("ctrl_volume")) "🚫 Volume control band hai." else adjustVolume(cmd)
         "ALARM" -> {
             if (!ctrlOn("ctrl_alarm")) return "🚫 Alarm control band hai."
             val hm = arg.split(":")
@@ -372,4 +297,39 @@ private fun Context.adjustVolume(cmd: String): String {
         "VOLUME_MUTE" -> am.setStreamVolume(AudioManager.STREAM_MUSIC, 0, AudioManager.FLAG_SHOW_UI)
     }
     return "🔊 Volume update kar diya."
+}
+
+internal fun MainActivity.playElevenLabsVoice(text: String, apiKey: String, voiceId: String, onDone: () -> Unit, onFallback: () -> Unit) {
+    Thread {
+        try {
+            val conn = URL("https://api.elevenlabs.io/v1/text-to-speech/$voiceId").openConnection() as HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 12000
+            conn.readTimeout = 25000
+            conn.setRequestProperty("xi-api-key", apiKey)
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Accept", "audio/mpeg")
+            conn.doOutput = true
+            val body = JSONObject().put("text", text).put("model_id", "eleven_multilingual_v2")
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            if (conn.responseCode !in 200..299) {
+                runOnUiThread { onFallback() }
+                return@Thread
+            }
+            val file = File(cacheDir, "nova_voice.mp3")
+            conn.inputStream.use { inp -> file.outputStream().use { out -> inp.copyTo(out) } }
+            runOnUiThread {
+                try {
+                    val mp = MediaPlayer()
+                    mp.setDataSource(file.absolutePath)
+                    mp.setOnCompletionListener { it.release(); onDone() }
+                    mp.setOnErrorListener { p, _, _ -> p.release(); onFallback(); true }
+                    mp.prepare()
+                    mp.start()
+                } catch (_: Exception) { onFallback() }
+            }
+        } catch (_: Exception) {
+            runOnUiThread { onFallback() }
+        }
+    }.start()
 }
