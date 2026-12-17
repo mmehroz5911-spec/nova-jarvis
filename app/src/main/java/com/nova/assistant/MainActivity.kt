@@ -1,30 +1,14 @@
 package com.nova.assistant
 
-import android.Manifest
-import android.animation.ValueAnimator
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
-import android.media.AudioManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
-import android.net.Uri
-import android.os.BatteryManager
-import android.os.Build
 import android.os.Bundle
-import android.provider.AlarmClock
-import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -32,85 +16,17 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.view.animation.LinearInterpolator
-import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
-import android.widget.RadioButton
-import android.widget.RadioGroup
 import android.widget.ScrollView
-import android.widget.SeekBar
-import android.widget.Switch
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
-import java.net.URLEncoder
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import kotlin.math.sin
-
-data class ThemePalette(val name: String, val bg: Int, val primary: Int, val secondary: Int)
-
-class OrbView(context: Context) : View(context) {
-    var color: Int = Color.parseColor("#00F5FF")
-        set(value) {
-            field = value
-            invalidate()
-        }
-    var busy: Boolean = false
-    private var phase = 0f
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 2400
-        repeatCount = ValueAnimator.INFINITE
-        interpolator = LinearInterpolator()
-        addUpdateListener {
-            phase = it.animatedValue as Float
-            invalidate()
-        }
-    }
-
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (!anim.isStarted) anim.start()
-    }
-
-    override fun onDetachedFromWindow() {
-        anim.cancel()
-        super.onDetachedFromWindow()
-    }
-
-    private fun withAlpha(c: Int, a: Int): Int = (c and 0x00FFFFFF) or (a shl 24)
-
-    override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val base = minOf(width, height) / 2f
-        val speed = if (busy) 2.5f else 1f
-        val pulse = 1f + 0.06f * speed * sin(phase * 2f * Math.PI.toFloat())
-        paint.shader = RadialGradient(
-            cx, cy, base * pulse,
-            intArrayOf(withAlpha(color, 230), withAlpha(color, 90), Color.TRANSPARENT),
-            floatArrayOf(0.2f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, base * pulse, paint)
-        paint.shader = RadialGradient(
-            cx - base * 0.1f, cy - base * 0.1f, base * 0.4f,
-            intArrayOf(Color.WHITE, color),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, base * 0.38f, paint)
-    }
-}
 
 class MainActivity : AppCompatActivity() {
 
@@ -121,26 +37,17 @@ class MainActivity : AppCompatActivity() {
     private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
     private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
 
-    private val themes = listOf(
-        ThemePalette("Cyber NOVA (Cyan & Pink)", Color.parseColor("#0A0A1A"), Color.parseColor("#00F5FF"), Color.parseColor("#FF2EC4")),
-        ThemePalette("Iron JARVIS (Gold & Red)", Color.parseColor("#120905"), Color.parseColor("#FFB300"), Color.parseColor("#FF3D00")),
-        ThemePalette("Royal Neon (Purple & Mint)", Color.parseColor("#0E061A"), Color.parseColor("#B967FF"), Color.parseColor("#05FFA1")),
-        ThemePalette("Matrix Hacker (Green & Cyan)", Color.parseColor("#041208"), Color.parseColor("#00FF66"), Color.parseColor("#00E5FF")),
-        ThemePalette("Pink Glow (Hot Pink & Ice)", Color.parseColor("#1A0714"), Color.parseColor("#FF4DD2"), Color.parseColor("#7DF9FF")),
-        ThemePalette("Electric Ice (Blue & Violet)", Color.parseColor("#050E1C"), Color.parseColor("#38BDF8"), Color.parseColor("#A855F7"))
-    )
+    internal val langs = arrayOf("ur-PK", "en-US", "pa-IN", "hi-IN")
+    internal val langNames = arrayOf("Urdu", "English", "Punjabi", "Hindi")
+    internal val genderNames = arrayOf("Ladki (Female)", "Ladka (Male)")
+    internal val relationNames = arrayOf("Qareebi Dost (Best Friend)", "Bhai / Behen", "Dil ke Qareeb (Companion)", "Ustad (Wise Mentor)")
+    internal val emotionNames = arrayOf("Kam (Seedha)", "Natural Insaan", "Boht Jazbaati & Caring")
 
-    private val langs = arrayOf("ur-PK", "en-US", "pa-IN", "hi-IN")
-    private val langNames = arrayOf("Urdu", "English", "Punjabi", "Hindi")
-    private val genderNames = arrayOf("Ladki (Female)", "Ladka (Male)")
-    private val relationNames = arrayOf("Qareebi Dost (Best Friend)", "Bhai / Behen", "Dil ke Qareeb (Companion)", "Ustad (Wise Mentor)")
-    private val emotionNames = arrayOf("Kam (Seedha)", "Natural Insaan", "Boht Jazbaati & Caring")
-
-    private lateinit var prefs: SharedPreferences
+    internal lateinit var prefs: SharedPreferences
     private lateinit var rootLayout: LinearLayout
     private lateinit var orb: OrbView
     private lateinit var nameView: TextView
-    private lateinit var status: TextView
+    internal lateinit var status: TextView
     private lateinit var scroll: ScrollView
     private lateinit var chatBox: LinearLayout
     private lateinit var input: EditText
@@ -150,8 +57,8 @@ class MainActivity : AppCompatActivity() {
     private val history = JSONArray()
     private var busy = false
     private var convoMode = false
-    private var tts: TextToSpeech? = null
-    private var ttsReady = false
+    internal var tts: TextToSpeech? = null
+    internal var ttsReady = false
 
     private val speechLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -169,25 +76,23 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private val permLauncher = registerForActivityResult(
+    internal val permLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { res ->
         val granted = res.values.count { it }
         addBubble("$granted permissions grant ho gayi! Ab aap mobile controls use kar sakte hain.", false)
     }
 
-    private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
-    private fun currentTheme(): ThemePalette = themes[prefs.getInt("themeIdx", 0).coerceIn(0, themes.lastIndex)]
-    private fun assistantName(): String = prefs.getString("name", "NOVA") ?: "NOVA"
-    private fun userName(): String = prefs.getString("userName", "Dost") ?: "Dost"
-    private fun voiceLang(): String = prefs.getString("voiceLang", "ur-PK") ?: "ur-PK"
-    private fun isFemale(): Boolean = prefs.getInt("gender", 0) == 0
-    private fun pitch(): Float = prefs.getFloat("pitchVal", if (isFemale()) 1.18f else 0.85f).coerceIn(0.6f, 1.5f)
-    private fun speed(): Float = prefs.getFloat("speedVal", 1.0f).coerceIn(0.6f, 1.5f)
+    internal fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+    internal fun currentTheme(): ThemePalette = NovaThemes.list[prefs.getInt("themeIdx", 0).coerceIn(0, NovaThemes.list.lastIndex)]
+    internal fun assistantName(): String = prefs.getString("name", "NOVA") ?: "NOVA"
+    internal fun userName(): String = prefs.getString("userName", "Dost") ?: "Dost"
+    internal fun voiceLang(): String = prefs.getString("voiceLang", "ur-PK") ?: "ur-PK"
+    internal fun isFemale(): Boolean = prefs.getInt("gender", 0) == 0
+    internal fun pitch(): Float = prefs.getFloat("pitchVal", if (isFemale()) 1.18f else 0.85f).coerceIn(0.6f, 1.5f)
+    internal fun speed(): Float = prefs.getFloat("speedVal", 1.0f).coerceIn(0.6f, 1.5f)
+    internal fun offlineOnly(): Boolean = prefs.getBoolean("offlineOnly", false)
     private fun speakOn(): Boolean = prefs.getBoolean("speak", true) || convoMode
-    private fun offlineOnly(): Boolean = prefs.getBoolean("offlineOnly", false)
-    private fun ctrlOn(key: String): Boolean = prefs.getBoolean(key, true)
-
     private fun tintAlpha(c: Int, alpha: Int): Int = (c and 0x00FFFFFF) or (alpha shl 24)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -250,16 +155,12 @@ class MainActivity : AppCompatActivity() {
         }
         bar.addView(input, LinearLayout.LayoutParams(0, WRAP, 1f))
 
-        val micBtn = TextView(this).apply {
+        bar.addView(TextView(this).apply {
             text = "🎙"
             textSize = 25f
             setPadding(dp(10), dp(6), dp(6), dp(6))
-            setOnClickListener {
-                tts?.stop()
-                startListening()
-            }
-        }
-        bar.addView(micBtn)
+            setOnClickListener { tts?.stop(); startListening() }
+        })
 
         sendBtn = TextView(this).apply {
             text = "➤"
@@ -274,9 +175,9 @@ class MainActivity : AppCompatActivity() {
 
         val hasKey = !(prefs.getString("apiKey", "") ?: "").isBlank()
         val greet = if (isFemale()) {
-            "Assalam-o-Alaikum ${userName()}! Main ${assistantName()} hoon, tumhari dost. ${if (hasKey) "Bolo ya likho, aaj kya karna hai?" else "Abhi Offline Brain ON hai — mobile commands aur offline baat kar sakte ho, ya ⚙️ mein Gemini API key daal do."}"
+            "Assalam-o-Alaikum ${userName()}! Main ${assistantName()} hoon, tumhari dost. ${if (hasKey) "Bolo ya likho!" else "Abhi Offline Brain ON hai — mobile commands aur offline baat kar sakte ho!"}"
         } else {
-            "Assalam-o-Alaikum ${userName()}! Main ${assistantName()} hoon, tera dost. ${if (hasKey) "Bol ya likh, aaj kya scene hai?" else "Abhi Offline Brain ON hai — mobile commands aur offline baat chalegi, ya ⚙️ mein Gemini API key daal do."}"
+            "Assalam-o-Alaikum ${userName()}! Main ${assistantName()} hoon, tera dost. ${if (hasKey) "Bol ya likh!" else "Abhi Offline Brain ON hai — mobile commands aur offline baat chalegi!"}"
         }
         addBubble(greet, false)
 
@@ -285,9 +186,7 @@ class MainActivity : AppCompatActivity() {
                 ttsReady = true
                 tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
-                    override fun onError(utteranceId: String?) {
-                        runOnUiThread { orb.busy = false }
-                    }
+                    override fun onError(utteranceId: String?) { runOnUiThread { orb.busy = false } }
                     override fun onDone(utteranceId: String?) {
                         runOnUiThread {
                             orb.busy = false
@@ -306,7 +205,7 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
-    private fun applyTheme() {
+    internal fun applyTheme() {
         val t = currentTheme()
         window.statusBarColor = t.bg
         window.navigationBarColor = t.bg
@@ -323,9 +222,7 @@ class MainActivity : AppCompatActivity() {
             setStroke(dp(2), t.primary)
         }
         sendBtn.setTextColor(t.secondary)
-        for ((tv, mine) in bubbles) {
-            styleBubble(tv, mine, t)
-        }
+        for ((tv, mine) in bubbles) styleBubble(tv, mine, t)
     }
 
     private fun styleBubble(tv: TextView, mine: Boolean, t: ThemePalette) {
@@ -344,7 +241,7 @@ class MainActivity : AppCompatActivity() {
         setOnClickListener { onClick() }
     }
 
-    private fun addBubble(msg: String, mine: Boolean): TextView {
+    internal fun addBubble(msg: String, mine: Boolean): TextView {
         val t = currentTheme()
         val tv = TextView(this).apply {
             text = msg
@@ -364,8 +261,6 @@ class MainActivity : AppCompatActivity() {
         return tv
     }
 
-    // ---------- Awaaz (Voice & TTS) ----------
-
     private fun startListening() {
         val promptTxt = if (isFemale()) "${assistantName()} sun rahi hai..." else "${assistantName()} sun raha hai..."
         val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -375,7 +270,7 @@ class MainActivity : AppCompatActivity() {
         }
         try {
             speechLauncher.launch(i)
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             convoMode = false
             addBubble("Phone par Google Speech service nahi mil rahi.", false)
         }
@@ -393,22 +288,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun applyVoice() {
+    internal fun applyVoice() {
         val t = tts ?: return
         if (!ttsReady) return
-        val loc = Locale.forLanguageTag(voiceLang())
-        t.setLanguage(loc)
+        t.setLanguage(Locale.forLanguageTag(voiceLang()))
         t.setPitch(pitch())
         t.setSpeechRate(speed())
         val vn = prefs.getString("voiceName", "") ?: ""
         if (vn.isNotEmpty()) {
-            try {
-                t.voices.firstOrNull { it.name == vn }?.let { t.voice = it }
-            } catch (_: Exception) {}
+            try { t.voices.firstOrNull { it.name == vn }?.let { t.voice = it } } catch (_: Exception) {}
         }
     }
 
-    private fun speak(text: String) {
+    internal fun speak(text: String) {
         val t = tts
         if (t == null || !ttsReady) return
         val clean = text.replace(Regex("[\\p{So}*_#`]"), " ").replace(Regex("\\s+"), " ").trim()
@@ -417,43 +309,12 @@ class MainActivity : AppCompatActivity() {
         t.speak(clean, TextToSpeech.QUEUE_FLUSH, null, "nova")
     }
 
-    private fun sampleText(): String = when (voiceLang()) {
+    internal fun sampleText(): String = when (voiceLang()) {
         "ur-PK" -> "السلام علیکم، میں ${assistantName()} ہوں۔"
         "hi-IN" -> "नमस्ते, मैं ${assistantName()} हूँ।"
         "pa-IN" -> "ਸਤ ਸ੍ਰੀ ਅਕਾਲ, ਮੈਂ ${assistantName()} ਹਾਂ।"
         else -> "Hello ${userName()}, I am ${assistantName()}."
     }
-
-    private fun pickVoice() {
-        val t = tts
-        if (t == null || !ttsReady) {
-            addBubble("Awaaz engine abhi taiyar nahi hai.", false)
-            return
-        }
-        val lang = Locale.forLanguageTag(voiceLang()).language
-        val allVoices = try {
-            val matched = t.voices.filter { it.locale.language == lang }.sortedBy { it.name }
-            if (matched.isNotEmpty()) matched else t.voices.sortedBy { it.locale.language }.take(30)
-        } catch (_: Exception) {
-            emptyList()
-        }
-        if (allVoices.isEmpty()) {
-            addBubble("Phone TTS settings mein Google Text-to-Speech ki voices download karein.", false)
-            return
-        }
-        val labels = allVoices.mapIndexed { i, v -> "${i + 1}. ${v.locale.displayLanguage} (${v.name.takeLast(14)})" }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("Phone ki Awaaz Chuno")
-            .setItems(labels) { _, which ->
-                prefs.edit().putString("voiceName", allVoices[which].name).apply()
-                applyVoice()
-                speak(sampleText())
-            }
-            .setNegativeButton("Band", null)
-            .show()
-    }
-
-    // ---------- Chat & Brain (Online + Offline) ----------
 
     private fun send() {
         val msg = input.text.toString().trim()
@@ -468,15 +329,11 @@ class MainActivity : AppCompatActivity() {
         addBubble(msg, true)
 
         val key = prefs.getString("apiKey", "") ?: ""
-        val useOffline = offlineOnly() || key.isBlank() || !isOnline()
-
-        if (useOffline) {
-            val offlineReply = runOfflineBrain(msg)
-            val display = offlineReply.first
-            val say = offlineReply.second ?: display
-            addBubble(display, false)
+        if (offlineOnly() || key.isBlank() || !isOnline()) {
+            val off = runOfflineBrain(msg)
+            addBubble(off.first, false)
             status.text = if (offlineOnly()) "offline mode" else "offline brain"
-            if (speakOn()) speak(say)
+            if (speakOn()) speak(off.second ?: off.first)
             return
         }
 
@@ -498,11 +355,7 @@ class MainActivity : AppCompatActivity() {
         }
         history.put(JSONObject().put("role", "user").put("text", msg))
         Thread {
-            val result = try {
-                callGemini(key)
-            } catch (e: Exception) {
-                "ERR:" + (e.message ?: e.toString())
-            }
+            val result = try { callGemini(key) } catch (e: Exception) { "ERR:" + (e.message ?: e.toString()) }
             runOnUiThread { handleReply(thinking, msg, result) }
         }.start()
     }
@@ -511,13 +364,109 @@ class MainActivity : AppCompatActivity() {
         return try {
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
             val net = cm.activeNetwork ?: return false
-            val cap = cm.getNetworkCapabilities(net) ?: return false
-            cap.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-        } catch (_: Exception) {
-            false
-        }
+            cm.getNetworkCapabilities(net)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        } catch (_: Exception) { false }
     }
 
     private fun systemPrompt(): String {
         val gPrompt = if (isFemale()) {
-            "Tum ek ladki (fe
+            "Tum ek ladki (female) AI dost ho. Female Urdu grammar use karo ('main kar rahi hoon', 'tumhari dost'). Tum mein ladkiyon jesi narmi, care aur emotional ehsasat hain."
+        } else {
+            "Tum ek ladke (male) AI dost ho. Male Urdu grammar use karo ('main kar raha hoon', 'tera dost')."
+        }
+        val relPrompt = when (prefs.getInt("relation", 0)) {
+            1 -> "Tumhara rishta sage Bhai/Behen jesa pyar wala hai."
+            2 -> "Tum dil ke boht qareeb companion ho — boht care aur apnapan se baat karo."
+            3 -> "Tum ek samajhdar Ustad aur Mentor ho."
+            else -> "Tum sab se qareebi aur pakke dost ho."
+        }
+        val level = when (prefs.getInt("emotion", 1)) {
+            0 -> "seedha aur shaant"
+            2 -> "kaafi jazbaati, caring aur expressive"
+            else -> "natural insaan jesa dostana"
+        }
+        val mem = loadMemory()
+        val memText = if (mem.isEmpty()) "Abhi kuch yaad nahi." else mem.joinToString("\n") { "- $it" }
+        val taught = loadTaught()
+        val taughtText = if (taught.isEmpty()) "" else "\nSikhayi baatein:\n" + taught.joinToString("\n") { "- ${it.first} -> ${it.second}" }
+        val script = when (voiceLang()) {
+            "ur-PK" -> "Urdu (Nastaliq)"; "hi-IN" -> "Hindi (Devanagari)"; "pa-IN" -> "Punjabi (Gurmukhi)"; else -> ""
+        }
+        val voiceLine = if (speakOn() && script.isNotEmpty()) "Alag line par [BOL: ...] mein wahi jawab $script likhai mein do (no emoji)." else ""
+
+        return """
+Tum "${assistantName()}" ho, user ka naam "${userName()}" hai.
+$gPrompt $relPrompt Jazbaat: $level.
+Roman Urdu/Hindi/English mein chhote aur dil se jawab do (1-4 jumle). Sahi aur galat ka farq batao aur acha mashwara do.
+Yaad baatein:
+$memText$taughtText
+Commands: [CMD: TORCH_ON], [CMD: TORCH_OFF], [CMD: OPEN_APP name], [CMD: CALL number], [CMD: SMS num|msg], [CMD: WHATSAPP num|msg], [CMD: VOLUME_UP], [CMD: VOLUME_DOWN], [CMD: VOLUME_MAX], [CMD: VOLUME_MUTE], [CMD: ALARM HH:MM], [CMD: TIMER sec], [CMD: WIFI], [CMD: BLUETOOTH], [CMD: BRIGHTNESS], [CMD: SETTINGS], [CMD: BACK], [CMD: HOME], [CMD: NOTIFICATIONS], [CMD: SCREENSHOT], [CMD: LOCK].
+Agar nayi ahem baat ho to [YAAD: baat] likho. $voiceLine
+Aakhir mein likho: [MOOD: khush] ya [MOOD: udaas] ya [MOOD: pareshan] ya [MOOD: shaant] ya [MOOD: josh]
+""".trimIndent()
+    }
+
+    private fun callGemini(key: String): String {
+        val model = prefs.getString("model", DEFAULT_MODEL) ?: DEFAULT_MODEL
+        val contents = JSONArray()
+        for (i in 0 until history.length()) {
+            val h = history.getJSONObject(i)
+            contents.put(JSONObject().put("role", h.getString("role")).put("parts", JSONArray().put(JSONObject().put("text", h.getString("text")))))
+        }
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt()))))
+            .put("contents", contents)
+
+        val conn = URL("https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent").openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.connectTimeout = 20000
+        conn.readTimeout = 60000
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("x-goog-api-key", key)
+        conn.doOutput = true
+        conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+        val code = conn.responseCode
+        val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+        val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
+        if (code !in 200..299) return "ERR:HTTP $code ${text.take(250)}"
+
+        val parts = JSONObject(text).getJSONArray("candidates").getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+        val sb = StringBuilder()
+        for (i in 0 until parts.length()) {
+            val p = parts.getJSONObject(i)
+            if (!p.optBoolean("thought", false) && p.has("text")) sb.append(p.getString("text"))
+        }
+        return sb.toString().trim()
+    }
+
+    private fun handleReply(bubble: TextView, originalMsg: String, result: String) {
+        busy = false
+        orb.busy = false
+        if (result.startsWith("ERR:")) {
+            if (history.length() > 0) history.remove(history.length() - 1)
+            val off = runOfflineBrain(originalMsg)
+            bubble.text = off.first + "\n\n(Offline fallback)"
+            status.text = "offline fallback"
+            if (speakOn()) speak(off.second ?: off.first)
+            return
+        }
+
+        val bolRe = Regex("\\[BOL:\\s*(.+?)\\]", RegexOption.DOT_MATCHES_ALL)
+        val yaadRe = Regex("\\[YAAD:\\s*(.+?)\\]")
+        val moodRe = Regex("\\[MOOD:\\s*(.+?)\\]")
+        val cmdRe = Regex("\\[CMD:\\s*(.+?)\\]")
+
+        val speech = bolRe.find(result)?.groupValues?.get(1)?.trim()
+        if (prefs.getBoolean("autoMem", true)) {
+            yaadRe.findAll(result).forEach { saveMemory(it.groupValues[1].trim()) }
+        }
+        val mood = moodRe.find(result)?.groupValues?.get(1)?.trim()?.lowercase()
+        val cmdLogs = mutableListOf<String>()
+        cmdRe.findAll(result).forEach {
+            val res = executeCommand(it.groupValues[1].trim())
+            if (!res.isNullOrBlank()) cmdLogs.add(res)
+        }
+
+        var clean = result.replace(bolRe, "").replace(yaadRe, "").replace(moodRe, "").replace(cmdRe, "")
+            .replace(Regex("\\n{3,}"), "\n\n").trim()
+        if (cmdLogs.isNotEmpty()) clea
