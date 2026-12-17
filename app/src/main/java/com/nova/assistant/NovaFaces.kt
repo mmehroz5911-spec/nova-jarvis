@@ -2,235 +2,170 @@ package com.nova.assistant
 
 import android.animation.ValueAnimator
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RadialGradient
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
+import android.net.Uri
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.abs
 import kotlin.math.sin
 
-data class ThemePalette(val name: String, val bg: Int, val primary: Int, val secondary: Int)
+data class ThemePalette(
+    val name: String,
+    val bgTop: Int,
+    val bgBot: Int,
+    val cardBg: Int,
+    val primary: Int,
+    val secondary: Int
+)
 
 object NovaThemes {
     val list = listOf(
-        ThemePalette("Cyber NOVA (Cyan & Pink)", Color.parseColor("#0A0A1A"), Color.parseColor("#00F5FF"), Color.parseColor("#FF2EC4")),
-        ThemePalette("Iron JARVIS (Gold & Red)", Color.parseColor("#120905"), Color.parseColor("#FFB300"), Color.parseColor("#FF3D00")),
-        ThemePalette("Royal Neon (Purple & Mint)", Color.parseColor("#0E061A"), Color.parseColor("#B967FF"), Color.parseColor("#05FFA1")),
-        ThemePalette("Matrix Hacker (Green & Cyan)", Color.parseColor("#041208"), Color.parseColor("#00FF66"), Color.parseColor("#00E5FF")),
-        ThemePalette("Pink Glow (Hot Pink & Ice)", Color.parseColor("#1A0714"), Color.parseColor("#FF4DD2"), Color.parseColor("#7DF9FF")),
-        ThemePalette("Electric Ice (Blue & Violet)", Color.parseColor("#050E1C"), Color.parseColor("#38BDF8"), Color.parseColor("#A855F7"))
+        ThemePalette("Claude & Google AI", Color.parseColor("#182042"), Color.parseColor("#252B57"), Color.parseColor("#2D3568"), Color.parseColor("#38BDF8"), Color.parseColor("#F59E0B")),
+        ThemePalette("Google Gemini Glow", Color.parseColor("#15253E"), Color.parseColor("#1F3B63"), Color.parseColor("#274775"), Color.parseColor("#60A5FA"), Color.parseColor("#C084FC")),
+        ThemePalette("Claude Warm Amber", Color.parseColor("#291F1B"), Color.parseColor("#3D2B24"), Color.parseColor("#4A352C"), Color.parseColor("#F4A261"), Color.parseColor("#E76F51")),
+        ThemePalette("Royal Emerald AI", Color.parseColor("#122B26"), Color.parseColor("#1A423A"), Color.parseColor("#215248"), Color.parseColor("#34D399"), Color.parseColor("#FBBF24")),
+        ThemePalette("Rose Neon Glow", Color.parseColor("#2B1730"), Color.parseColor("#45214D"), Color.parseColor("#54295E"), Color.parseColor("#F472B6"), Color.parseColor("#67E8F9")),
+        ThemePalette("Iron JARVIS Gold", Color.parseColor("#26170E"), Color.parseColor("#3D2314"), Color.parseColor("#4D2D1A"), Color.parseColor("#FFB300"), Color.parseColor("#FF5252"))
     )
 }
 
 class OrbView(context: Context) : View(context) {
-    var color: Int = Color.parseColor("#00F5FF")
-        set(value) {
-            field = value
-            invalidate()
-        }
+    var color: Int = Color.parseColor("#38BDF8")
+        set(value) { field = value; invalidate() }
     var busy: Boolean = false
     private var phase = 0f
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 2400
+        duration = 2200
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener {
-            phase = it.animatedValue as Float
-            invalidate()
-        }
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (!anim.isStarted) anim.start()
-    }
-
-    override fun onDetachedFromWindow() {
-        anim.cancel()
-        super.onDetachedFromWindow()
-    }
-
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (!anim.isStarted) anim.start() }
+    override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
     private fun withAlpha(c: Int, a: Int): Int = (c and 0x00FFFFFF) or (a shl 24)
 
     override fun onDraw(canvas: Canvas) {
-        val cx = width / 2f
-        val cy = height / 2f
-        val base = minOf(width, height) / 2f
-        val speed = if (busy) 2.5f else 1f
-        val pulse = 1f + 0.06f * speed * sin(phase * 2f * Math.PI.toFloat())
-        paint.shader = RadialGradient(
-            cx, cy, base * pulse,
-            intArrayOf(withAlpha(color, 230), withAlpha(color, 90), Color.TRANSPARENT),
-            floatArrayOf(0.2f, 0.55f, 1f),
-            Shader.TileMode.CLAMP
-        )
+        val cx = width / 2f; val cy = height / 2f; val base = minOf(width, height) / 2f
+        val pulse = 1f + 0.06f * (if (busy) 2.5f else 1f) * sin(phase * 2f * Math.PI.toFloat())
+        paint.shader = RadialGradient(cx, cy, base * pulse, intArrayOf(withAlpha(color, 230), withAlpha(color, 90), Color.TRANSPARENT), floatArrayOf(0.2f, 0.55f, 1f), Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, base * pulse, paint)
-        paint.shader = RadialGradient(
-            cx - base * 0.1f, cy - base * 0.1f, base * 0.4f,
-            intArrayOf(Color.WHITE, color),
-            null,
-            Shader.TileMode.CLAMP
-        )
+        paint.shader = RadialGradient(cx - base * 0.1f, cy - base * 0.1f, base * 0.4f, intArrayOf(Color.WHITE, color), null, Shader.TileMode.CLAMP)
         canvas.drawCircle(cx, cy, base * 0.38f, paint)
     }
 }
 
-class HumanFaceView(context: Context) : View(context) {
-    var primaryColor: Int = Color.parseColor("#00F5FF")
+class ClaudeStageView(context: Context) : View(context) {
+    var primaryColor: Int = Color.parseColor("#38BDF8")
         set(value) { field = value; invalidate() }
-    var secondaryColor: Int = Color.parseColor("#FF2EC4")
+    var secondaryColor: Int = Color.parseColor("#F59E0B")
         set(value) { field = value; invalidate() }
-    var isFemale: Boolean = true
+    var avatarBitmap: Bitmap? = null
         set(value) { field = value; invalidate() }
     var speaking: Boolean = false
     var listening: Boolean = false
+    var voiceLevel: Float = 0f
     var mood: String = "shaant"
-        set(value) { field = value; invalidate() }
 
     private var phase = 0f
-    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-    private val path = Path()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val clipPath = Path()
     private val rect = RectF()
+    private val srcRect = Rect()
 
     private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-        duration = 3200
+        duration = 2800
         repeatCount = ValueAnimator.INFINITE
         interpolator = LinearInterpolator()
-        addUpdateListener {
-            phase = it.animatedValue as Float
-            invalidate()
-        }
+        addUpdateListener { phase = it.animatedValue as Float; invalidate() }
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        if (!anim.isStarted) anim.start()
-    }
-
-    override fun onDetachedFromWindow() {
-        anim.cancel()
-        super.onDetachedFromWindow()
-    }
-
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (!anim.isStarted) anim.start() }
+    override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
     private fun withAlpha(c: Int, a: Int): Int = (c and 0x00FFFFFF) or (a shl 24)
 
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        val cx = w / 2f
-        val cy = h / 2f
-        val r = minOf(w, h) * 0.42f
-        val activeColor = if (listening) secondaryColor else primaryColor
-        val wave = sin(phase * 2f * Math.PI.toFloat())
-        val fastWave = abs(sin(phase * 14f * Math.PI.toFloat()))
-
-        // Ambient Aura Glow
-        val glowR = r * (1.25f + (if (speaking || listening) 0.12f * fastWave else 0.04f * wave))
-        fillPaint.shader = RadialGradient(
-            cx, cy, glowR,
-            intArrayOf(withAlpha(activeColor, if (speaking || listening) 120 else 65), Color.TRANSPARENT),
-            null,
-            Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, glowR, fillPaint)
-        fillPaint.shader = null
-
-        // Outer Claude-style Energy Rings
-        strokePaint.color = withAlpha(activeColor, 160)
-        strokePaint.strokeWidth = r * 0.025f
-        canvas.drawCircle(cx, cy, r * (1.06f + if (speaking) 0.05f * fastWave else 0.02f * wave), strokePaint)
-        strokePaint.color = withAlpha(secondaryColor, 95)
-        strokePaint.strokeWidth = r * 0.015f
-        rect.set(cx - r * 1.15f, cy - r * 1.15f, cx + r * 1.15f, cy + r * 1.15f)
-        canvas.drawArc(rect, phase * 360f, 110f, false, strokePaint)
-        canvas.drawArc(rect, phase * 360f + 180f, 110f, false, strokePaint)
-
-        // Hair / Head Silhouette
-        fillPaint.color = withAlpha(activeColor, 38)
-        if (isFemale) {
-            canvas.drawCircle(cx, cy - r * 0.08f, r * 0.88f, fillPaint)
-            rect.set(cx - r * 0.84f, cy - r * 0.25f, cx + r * 0.84f, cy + r * 0.92f)
-            canvas.drawRoundRect(rect, r * 0.45f, r * 0.45f, fillPaint)
+        val cx = width / 2f; val cy = height / 2f; val r = minOf(width, height) * 0.36f
+        val active = if (listening) secondaryColor else primaryColor
+        val energy = when {
+            listening -> (0.25f + voiceLevel * 0.75f).coerceIn(0.2f, 1f)
+            speaking -> 0.4f + 0.5f * abs(sin(phase * 12f * Math.PI.toFloat()))
+            else -> 0.12f + 0.08f * sin(phase * 2f * Math.PI.toFloat())
         }
 
-        // Face Shape
-        val faceW = if (isFemale) r * 0.64f else r * 0.68f
-        val faceH = r * 0.78f
-        fillPaint.color = Color.parseColor("#111428")
-        rect.set(cx - faceW, cy - faceH * 0.92f, cx + faceW, cy + faceH * 0.92f)
-        canvas.drawOval(rect, fillPaint)
+        // Cosmic Halo Glow
+        val glowR = r * (1.38f + 0.25f * energy)
+        paint.shader = RadialGradient(cx, cy, glowR, intArrayOf(withAlpha(active, (140 * energy + 55).toInt()), withAlpha(secondaryColor, 45), Color.TRANSPARENT), null, Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, glowR, paint)
+        paint.shader = null
 
-        strokePaint.color = activeColor
-        strokePaint.strokeWidth = r * 0.032f
-        canvas.drawOval(rect, strokePaint)
+        // Outer Claude Rotating Arcs & Voice Rings
+        stroke.color = withAlpha(active, 190)
+        stroke.strokeWidth = r * 0.032f
+        canvas.drawCircle(cx, cy, r * (1.06f + 0.12f * energy), stroke)
 
-        // Blinking Eyes
-        val blink = if (phase > 0.92f) abs(phase - 0.96f) / 0.04f else 1f
-        val eyeY = cy - r * 0.14f
-        val eyeDx = faceW * 0.42f
-        val eyeR = r * 0.11f
-        val eyeH = (eyeR * 0.85f * blink).coerceAtLeast(r * 0.015f)
+        stroke.color = withAlpha(secondaryColor, 150)
+        stroke.strokeWidth = r * 0.02f
+        val arcR = r * (1.16f + 0.16f * energy)
+        rect.set(cx - arcR, cy - arcR, cx + arcR, cy + arcR)
+        canvas.drawArc(rect, phase * 360f, 100f, false, stroke)
+        canvas.drawArc(rect, phase * 360f + 180f, 100f, false, stroke)
 
-        // Eyebrows based on mood
-        strokePaint.color = activeColor
-        strokePaint.strokeWidth = r * 0.028f
-        strokePaint.strokeCap = Paint.Cap.ROUND
-        val browLift = when (mood) {
-            "khush", "josh" -> -r * 0.04f
-            "udaas", "pareshan" -> r * 0.03f
-            else -> 0f
-        }
-        canvas.drawLine(cx - eyeDx - eyeR, eyeY - eyeR * 1.4f + browLift, cx - eyeDx + eyeR, eyeY - eyeR * 1.6f, strokePaint)
-        canvas.drawLine(cx + eyeDx - eyeR, eyeY - eyeR * 1.6f, cx + eyeDx + eyeR, eyeY - eyeR * 1.4f + browLift, strokePaint)
-
-        // Draw Eyes + Pupils
-        fillPaint.color = activeColor
-        rect.set(cx - eyeDx - eyeR, eyeY - eyeH, cx - eyeDx + eyeR, eyeY + eyeH)
-        canvas.drawOval(rect, fillPaint)
-        rect.set(cx + eyeDx - eyeR, eyeY - eyeH, cx + eyeDx + eyeR, eyeY + eyeH)
-        canvas.drawOval(rect, fillPaint)
-
-        if (blink > 0.4f) {
-            fillPaint.color = Color.WHITE
-            canvas.drawCircle(cx - eyeDx + wave * r * 0.015f, eyeY, eyeR * 0.36f, fillPaint)
-            canvas.drawCircle(cx + eyeDx + wave * r * 0.015f, eyeY, eyeR * 0.36f, fillPaint)
-        }
-
-        // Nose subtle highlight
-        strokePaint.color = withAlpha(activeColor, 130)
-        strokePaint.strokeWidth = r * 0.02f
-        canvas.drawLine(cx, cy - r * 0.02f, cx - r * 0.03f, cy + r * 0.16f, strokePaint)
-
-        // Expressive / Lip-sync Mouth
-        val mouthY = cy + r * 0.36f
-        val mouthW = r * 0.25f
-        if (speaking) {
-            val open = r * (0.04f + 0.11f * fastWave)
-            fillPaint.color = secondaryColor
-            rect.set(cx - mouthW, mouthY - open, cx + mouthW, mouthY + open)
-            canvas.drawOval(rect, fillPaint)
-            strokePaint.color = Color.WHITE
-            strokePaint.strokeWidth = r * 0.02f
-            canvas.drawOval(rect, strokePaint)
+        val bmp = avatarBitmap
+        if (bmp != null) {
+            // Draw Uploaded Real Girl / PUBG Portrait inside glowing circular frame
+            canvas.save()
+            clipPath.reset()
+            clipPath.addCircle(cx, cy, r * 0.96f, Path.Direction.CW)
+            canvas.clipPath(clipPath)
+            val size = minOf(bmp.width, bmp.height)
+            val x0 = (bmp.width - size) / 2
+            val y0 = (bmp.height - size) / 2
+            srcRect.set(x0, y0, x0 + size, y0 + size)
+            rect.set(cx - r * 0.96f, cy - r * 0.96f, cx + r * 0.96f, cy + r * 0.96f)
+            canvas.drawBitmap(bmp, srcRect, rect, paint)
+            canvas.restore()
+            stroke.color = active
+            stroke.strokeWidth = r * 0.035f
+            canvas.drawCircle(cx, cy, r * 0.96f, stroke)
         } else {
-            strokePaint.color = secondaryColor
-            strokePaint.strokeWidth = r * 0.04f
-            path.reset()
-            val curve = when (mood) {
-                "khush", "josh" -> r * 0.12f
-                "udaas", "pareshan" -> -r * 0.06f
-                else -> r * 0.05f
+            // Pure Claude / Google Gemini Animated Core + Sound Equalizer Bars
+            paint.shader = RadialGradient(cx - r * 0.2f, cy - r * 0.2f, r * 1.1f, intArrayOf(Color.WHITE, active, withAlpha(secondaryColor, 220)), null, Shader.TileMode.CLAMP)
+            canvas.drawCircle(cx, cy, r * (0.85f + 0.08f * energy), paint)
+            paint.shader = null
+
+            // Equalizer Bars inside Core
+            paint.color = Color.WHITE
+            val barW = r * 0.09f
+            val bars = 5
+            for (i in 0 until bars) {
+                val offset = (i - 2) * r * 0.22f
+                val wave = abs(sin((phase * 10f + i * 0.7f) * Math.PI.toFloat()))
+                val barH = r * (0.14f + 0.42f * energy * wave)
+                rect.set(cx + offset - barW / 2, cy - barH, cx + offset + barW / 2, cy + barH)
+                canvas.drawRoundRect(rect, barW / 2, barW / 2, paint)
             }
-            path.moveTo(cx - mouthW, mouthY)
-            path.quadTo(cx, mouthY + curve, cx + mouthW, mouthY)
-            canvas.drawPath(path, strokePaint)
         }
+    }
+}
+
+internal fun Context.loadAvatarBitmap(uriStr: String): Bitmap? {
+    if (uriStr.isBlank()) return null
+    return try {
+        val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+        contentResolver.openInputStream(Uri.parse(uriStr))?.use { BitmapFactory.decodeStream(it, null, opts) }
+    } catch (_: Exception) {
+        null
     }
 }
