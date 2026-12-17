@@ -469,4 +469,13 @@ Aakhir mein likho: [MOOD: khush] ya [MOOD: udaas] ya [MOOD: pareshan] ya [MOOD: 
 
         var clean = result.replace(bolRe, "").replace(yaadRe, "").replace(moodRe, "").replace(cmdRe, "")
             .replace(Regex("\\n{3,}"), "\n\n").trim()
-        if (cmdLogs.isNotEmpty()) clea
+        if (cmdLogs.isNotEmpty()) clean = (if (clean.isNotEmpty()) "$clean\n" else "") + cmdLogs.joinToString("\n")
+
+        history.put(JSONObject().put("role", "model").put("text", clean))
+        bubble.text = clean
+        status.text = when (mood) {
+            "khush" -> "khush 😊"; "udaas" -> "udaas 😔"; "pareshan" -> "pareshan 😟"; "josh" -> "josh mein 🔥"; else -> "shaant ✨"
+        }
+        if (speakOn()) speak(speech ?: clean)
+    }
+}
